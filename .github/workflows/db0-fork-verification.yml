@@ -1,0 +1,57 @@
+name: node-redis DB0 fork verification
+on:
+  push:
+    branches: ['verify/db0-url-a7dad017']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build monorepo
+        run: npm run build
+      - name: Lint patch
+        run: |
+          git diff --check a7dad017be53e3850ca76b5b0512d305469dc7b6 HEAD
+          npm exec -- eslint --max-warnings=0 packages/client/lib/client/index.ts packages/client/lib/client/index.spec.ts
+      - name: Confirm the DB0 regression fails on the upstream baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=packages/client/lib/client/index.ts
+          trap 'git restore --source=HEAD -- "$file"' EXIT
+          git restore --source=a7dad017be53e3850ca76b5b0512d305469dc7b6 -- "$file"
+          log="$RUNNER_TEMP/db0-baseline.log"
+          if npm exec --workspace=@redis/client -- mocha -r tsx --color=false --forbid-only --exit ./lib/client/index.spec.ts --grep 'should select database zero from the URL over the database option' --redis-tag=8.12.0 --redis-version=8.12 >"$log" 2>&1; then
+            cat "$log"
+            exit 1
+          fi
+          cat "$log"
+          grep -F '1 failing' "$log"
+          grep -F 'AssertionError' "$log"
+          grep -E '^[+-][[:space:]]+"initial": [02]' "$log"
+          grep -E '^[+-][[:space:]]+"reconnected": [02]' "$log"
+      - name: Run the three DB selection regressions against Redis
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/db0-target.log"
+          npm exec --workspace=@redis/client -- mocha -r tsx --color=false --forbid-only --exit ./lib/client/index.spec.ts --grep 'should select database zero from the URL over the database option|should select the default database on reset|should select the database option on reset' --redis-tag=8.12.0 --redis-version=8.12 | tee "$log"
+          grep -Eq '(^|[[:space:]])3 passing' "$log"
+      - name: Client workspace tests and type tests
+        run: npm run test --workspace=@redis/client -- --forbid-only --redis-tag=8.12.0 --redis-version=8.12
