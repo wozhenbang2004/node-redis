@@ -45,10 +45,10 @@ jobs:
           cat "$log"
           grep -F '1 failing' "$log"
           grep -F 'AssertionError' "$log"
-          grep -E '^-[[:space:]]+"initial": 2' "$log"
-          grep -E '^-[[:space:]]+"reconnected": 2' "$log"
-          grep -E '^\+[[:space:]]+"initial": 0' "$log"
-          grep -E '^\+[[:space:]]+"reconnected": 0' "$log"
+          grep -E '^[[:space:]]*-[[:space:]]+"initial": 2' "$log"
+          grep -E '^[[:space:]]*-[[:space:]]+"reconnected": 2' "$log"
+          grep -E '^[[:space:]]*\+[[:space:]]+"initial": 0' "$log"
+          grep -E '^[[:space:]]*\+[[:space:]]+"reconnected": 0' "$log"
           git restore --source=HEAD -- "$file"
           npm run build
       - name: Run the three DB selection regressions against Redis
