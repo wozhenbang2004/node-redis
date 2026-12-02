@@ -36,6 +36,7 @@ jobs:
           file=packages/client/lib/client/index.ts
           trap 'git restore --source=HEAD -- "$file"' EXIT
           git restore --source=a7dad017be53e3850ca76b5b0512d305469dc7b6 -- "$file"
+          npm run build
           log="$RUNNER_TEMP/db0-baseline.log"
           if npm exec --workspace=@redis/client -- mocha -r tsx --color=false --forbid-only --exit ./lib/client/index.spec.ts --grep 'should select database zero from the URL over the database option' --redis-tag=8.12.0 --redis-version=8.12 >"$log" 2>&1; then
             cat "$log"
@@ -44,8 +45,12 @@ jobs:
           cat "$log"
           grep -F '1 failing' "$log"
           grep -F 'AssertionError' "$log"
-          grep -E '^[+-][[:space:]]+"initial": [02]' "$log"
-          grep -E '^[+-][[:space:]]+"reconnected": [02]' "$log"
+          grep -E '^-[[:space:]]+"initial": 2' "$log"
+          grep -E '^-[[:space:]]+"reconnected": 2' "$log"
+          grep -E '^\+[[:space:]]+"initial": 0' "$log"
+          grep -E '^\+[[:space:]]+"reconnected": 0' "$log"
+          git restore --source=HEAD -- "$file"
+          npm run build
       - name: Run the three DB selection regressions against Redis
         shell: bash
         run: |
