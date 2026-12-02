@@ -1,0 +1,40 @@
+name: node-redis DB0 fork verification
+on:
+  push:
+    branches: ['verify/db0-url']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build monorepo
+        run: npm run build
+      - name: Lint patch
+        run: |
+          git diff --check 61be5ca504085c8b76f00ad425131151768def05 HEAD
+          npm exec -- eslint --max-warnings=0 packages/client/lib/client/index.ts packages/client/lib/client/index.spec.ts
+      - name: Run the three DB selection regressions against Redis
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/db0-target.log"
+          npm exec --workspace=@redis/client -- mocha -r tsx --color=false --forbid-only --exit ./lib/client/index.spec.ts --grep 'should select database zero from the URL over the database option|should select the default database on reset|should select the database option on reset' --redis-tag=8.12.0 --redis-version=8.12 | tee "$log"
+          grep -Eq '(^|[[:space:]])3 passing' "$log"
+      - name: Client workspace tests and type tests
+        run: npm run test --workspace=@redis/client -- --forbid-only --redis-tag=8.12.0 --redis-version=8.12
